@@ -49,7 +49,7 @@ function animateCanvas(sourceImg, originalImg, canvas, ctx, step, cutoff) {
 }
 
 document.querySelectorAll("img[slow]").forEach((img) => {
-  const src = img.getAttribute("loadsrc");
+  const src = img.getAttribute("src");
   if (!src) return;
 
   const canvas = document.createElement("canvas");
