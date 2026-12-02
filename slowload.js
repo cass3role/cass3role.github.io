@@ -11,7 +11,30 @@ function drawPass(sourceImg, canvas, ctx, step, cutoff) {
   }
 }
 
-async function finishSwap(originalImg, sourceImg, canvas) {
+function setImgFromCanvasBlob(img, canvas, previousBlobUrl) {
+  return new Promise((resolve) => {
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        if (previousBlobUrl) URL.revokeObjectURL(previousBlobUrl);
+        resolve(null);
+        return;
+      }
+
+      const nextBlobUrl = URL.createObjectURL(blob);
+      img.onload = () => {
+        if (previousBlobUrl) URL.revokeObjectURL(previousBlobUrl);
+        resolve(nextBlobUrl);
+      };
+      img.onerror = () => {
+        if (previousBlobUrl) URL.revokeObjectURL(previousBlobUrl);
+        resolve(null);
+      };
+      img.src = nextBlobUrl;
+    });
+  });
+}
+
+async function finishSwap(originalImg, sourceImg, previousBlobUrl) {
   originalImg.src = sourceImg.src;
 
   if (typeof originalImg.decode === "function") {
@@ -21,29 +44,29 @@ async function finishSwap(originalImg, sourceImg, canvas) {
     }
   }
 
-  requestAnimationFrame(() => {
-    originalImg.style.display = "";
-    canvas.remove();
-  });
+  if (previousBlobUrl) {
+    URL.revokeObjectURL(previousBlobUrl);
+  }
 }
 
-function animateCanvas(sourceImg, originalImg, canvas, ctx, step, cutoff) {
+async function animateCanvas(sourceImg, originalImg, canvas, ctx, step, cutoff, activeBlobUrl = null) {
   drawPass(sourceImg, canvas, ctx, step, cutoff);
+  const nextBlobUrl = await setImgFromCanvasBlob(originalImg, canvas, activeBlobUrl);
 
   if (cutoff >= 1) {
     if (step / 2 < 1) {
       setTimeout(() => {
-        finishSwap(originalImg, sourceImg, canvas);
+        finishSwap(originalImg, sourceImg, nextBlobUrl);
       }, 50);
     } else {
       setTimeout(() => {
-        animateCanvas(sourceImg, originalImg, canvas, ctx, step / 2, 0);
+        animateCanvas(sourceImg, originalImg, canvas, ctx, step / 2, 0, nextBlobUrl);
       }, 50);
     }
   } else {
-    const nextCutoff = Math.min(1, +(cutoff + 0.01*Math.max(step,2)).toFixed(2));
+    const nextCutoff = Math.min(1, +(cutoff + 0.01 * Math.max(step, 2)).toFixed(2));
     setTimeout(() => {
-      animateCanvas(sourceImg, originalImg, canvas, ctx, step, nextCutoff);
+      animateCanvas(sourceImg, originalImg, canvas, ctx, step, nextCutoff, nextBlobUrl);
     }, 50);
   }
 }
@@ -56,8 +79,6 @@ document.querySelectorAll("img[slow]").forEach((img) => {
   const ctx = canvas.getContext("2d");
   ctx.imageSmoothingEnabled = false;
 
-  img.style.display = "none";
-  img.before(canvas);
   const sourceImg = new Image();
   sourceImg.crossOrigin = "Anonymous";
   sourceImg.onload = () => {
