@@ -3,11 +3,11 @@ function resolveCanvasDimensions(img, sourceImg) {
   const naturalHeight = sourceImg.naturalHeight;
   const aspectRatio = naturalWidth / naturalHeight;
 
-  const rawWidth = img.getAttribute("width") ?? (img.width > 0 ? img.width : null);
-  const rawHeight = img.getAttribute("height") ?? (img.height > 0 ? img.height : null);
+  const attrWidth = img.getAttribute("width");
+  const attrHeight = img.getAttribute("height");
 
-  const parsedWidth = rawWidth !== null && rawWidth !== "" ? Number(rawWidth) : NaN;
-  const parsedHeight = rawHeight !== null && rawHeight !== "" ? Number(rawHeight) : NaN;
+  const parsedWidth = attrWidth !== null && attrWidth.trim() !== "" ? Number(attrWidth) : NaN;
+  const parsedHeight = attrHeight !== null && attrHeight.trim() !== "" ? Number(attrHeight) : NaN;
 
   const hasWidth = Number.isFinite(parsedWidth) && parsedWidth > 0;
   const hasHeight = Number.isFinite(parsedHeight) && parsedHeight > 0;
@@ -43,12 +43,19 @@ function resolveCanvasDimensions(img, sourceImg) {
 
 function drawPass(sourceImg, canvas, ctx, step, cutoff) {
   const visibleHeight = Math.floor(cutoff * canvas.height);
+  const yScale = sourceImg.naturalHeight / canvas.height;
 
   for (let y = 0; y < visibleHeight; y += step) {
     const repeatHeight = Math.min(step, visibleHeight - y);
+    const srcY = Math.min(sourceImg.naturalHeight - 1, Math.floor(y * yScale));
+    const srcHeight = Math.max(
+      1,
+      Math.min(sourceImg.naturalHeight - srcY, Math.ceil(repeatHeight * yScale))
+    );
+
     ctx.drawImage(
       sourceImg,
-      0, y, sourceImg.naturalWidth, 1,
+      0, srcY, sourceImg.naturalWidth, srcHeight,
       0, y, canvas.width, repeatHeight
     );
   }
