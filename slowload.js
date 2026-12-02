@@ -125,7 +125,7 @@ function runAnimation(controller, step, cutoff) {
 }
 
 document.querySelectorAll("img[slow]").forEach((img) => {
-  const src = img.getAttribute("src");
+  const src = img.getAttribute("lsrc");
   if (!src) return;
 
   const sourceImg = new Image();
