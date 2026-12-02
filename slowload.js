@@ -43,19 +43,18 @@ function resolveCanvasDimensions(img, sourceImg) {
 
 function drawPass(sourceImg, canvas, ctx, step, cutoff) {
   const visibleHeight = Math.floor(cutoff * canvas.height);
-  const yScale = sourceImg.naturalHeight / canvas.height;
 
   for (let y = 0; y < visibleHeight; y += step) {
     const repeatHeight = Math.min(step, visibleHeight - y);
-    const srcY = Math.min(sourceImg.naturalHeight - 1, Math.floor(y * yScale));
-    const srcHeight = Math.max(
-      1,
-      Math.min(sourceImg.naturalHeight - srcY, Math.ceil(repeatHeight * yScale))
+    const normalizedY = canvas.height > 0 ? y / canvas.height : 0;
+    const srcY = Math.min(
+      sourceImg.naturalHeight - 1,
+      Math.max(0, Math.floor(normalizedY * sourceImg.naturalHeight))
     );
 
     ctx.drawImage(
       sourceImg,
-      0, srcY, sourceImg.naturalWidth, srcHeight,
+      0, srcY, sourceImg.naturalWidth, 1,
       0, y, canvas.width, repeatHeight
     );
   }
@@ -81,13 +80,14 @@ function animateCanvas(sourceImg, originalImg, canvas, ctx, step, cutoff) {
   drawPass(sourceImg, canvas, ctx, step, cutoff);
 
   if (cutoff >= 1) {
-    if (step / 2 < 1) {
+    const nextStep = Math.floor(step / 2);
+    if (nextStep < 1) {
       setTimeout(() => {
         finishSwap(originalImg, sourceImg, canvas);
       }, 50);
     } else {
       setTimeout(() => {
-        animateCanvas(sourceImg, originalImg, canvas, ctx, step / 2, 0);
+        animateCanvas(sourceImg, originalImg, canvas, ctx, nextStep, 0);
       }, 50);
     }
   } else {
