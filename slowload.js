@@ -1,3 +1,46 @@
+function resolveCanvasDimensions(img, sourceImg) {
+  const naturalWidth = sourceImg.naturalWidth;
+  const naturalHeight = sourceImg.naturalHeight;
+  const aspectRatio = naturalWidth / naturalHeight;
+
+  const rawWidth = img.getAttribute("width") ?? (img.width > 0 ? img.width : null);
+  const rawHeight = img.getAttribute("height") ?? (img.height > 0 ? img.height : null);
+
+  const parsedWidth = rawWidth !== null && rawWidth !== "" ? Number(rawWidth) : NaN;
+  const parsedHeight = rawHeight !== null && rawHeight !== "" ? Number(rawHeight) : NaN;
+
+  const hasWidth = Number.isFinite(parsedWidth) && parsedWidth > 0;
+  const hasHeight = Number.isFinite(parsedHeight) && parsedHeight > 0;
+
+  if (hasWidth && hasHeight) {
+    return {
+      width: Math.round(parsedWidth),
+      height: Math.round(parsedHeight),
+    };
+  }
+
+  if (hasWidth) {
+    const width = Math.round(parsedWidth);
+    return {
+      width,
+      height: Math.round(width / aspectRatio),
+    };
+  }
+
+  if (hasHeight) {
+    const height = Math.round(parsedHeight);
+    return {
+      width: Math.round(height * aspectRatio),
+      height,
+    };
+  }
+
+  return {
+    width: naturalWidth,
+    height: naturalHeight,
+  };
+}
+
 function drawPass(sourceImg, canvas, ctx, step, cutoff) {
   const visibleHeight = Math.floor(cutoff * canvas.height);
 
@@ -6,7 +49,7 @@ function drawPass(sourceImg, canvas, ctx, step, cutoff) {
     ctx.drawImage(
       sourceImg,
       0, y, sourceImg.naturalWidth, 1,
-      0, y, sourceImg.naturalWidth, repeatHeight
+      0, y, canvas.width, repeatHeight
     );
   }
 }
@@ -41,7 +84,7 @@ function animateCanvas(sourceImg, originalImg, canvas, ctx, step, cutoff) {
       }, 50);
     }
   } else {
-    const nextCutoff = Math.min(1, +(cutoff + 0.01*Math.max(step,2)).toFixed(2));
+    const nextCutoff = Math.min(1, +(cutoff + 0.01 * Math.max(step, 2)).toFixed(2));
     setTimeout(() => {
       animateCanvas(sourceImg, originalImg, canvas, ctx, step, nextCutoff);
     }, 50);
@@ -61,8 +104,9 @@ document.querySelectorAll("img[slow]").forEach((img) => {
   const sourceImg = new Image();
   sourceImg.crossOrigin = "Anonymous";
   sourceImg.onload = () => {
-    canvas.width = sourceImg.naturalWidth;
-    canvas.height = sourceImg.naturalHeight;
+    const { width, height } = resolveCanvasDimensions(img, sourceImg);
+    canvas.width = width;
+    canvas.height = height;
     ctx.imageSmoothingEnabled = false;
     animateCanvas(sourceImg, img, canvas, ctx, 8, 0);
   };
