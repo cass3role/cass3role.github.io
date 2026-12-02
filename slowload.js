@@ -12,6 +12,7 @@ function drawPass(sourceImg, canvas, ctx, step, cutoff) {
 }
 
 function createImageController(originalImg, sourceImg) {
+  const originalSrc = sourceImg.src;
   const canvas = document.createElement("canvas");
   canvas.width = sourceImg.naturalWidth;
   canvas.height = sourceImg.naturalHeight;
@@ -24,8 +25,6 @@ function createImageController(originalImg, sourceImg) {
 
   function setImgSrc(nextUrl) {
     return new Promise((resolve) => {
-      if (destroyed) return resolve(false);
-
       const onLoad = () => {
         cleanup();
         resolve(true);
@@ -59,8 +58,11 @@ function createImageController(originalImg, sourceImg) {
     const nextUrl = URL.createObjectURL(blob);
     const loaded = await setImgSrc(nextUrl);
 
-    // Revoke the previous URL only after the new frame has loaded,
-    // or revoke nextUrl immediately if loading failed.
+    if (destroyed) {
+      URL.revokeObjectURL(nextUrl);
+      return;
+    }
+
     if (loaded) {
       if (activeUrl) URL.revokeObjectURL(activeUrl);
       activeUrl = nextUrl;
@@ -71,16 +73,16 @@ function createImageController(originalImg, sourceImg) {
 
   async function finish() {
     if (destroyed) return;
-    destroyed = true;
 
-    await setImgSrc(sourceImg.src);
+    await setImgSrc(originalSrc);
+
+    destroyed = true;
 
     if (activeUrl) {
       URL.revokeObjectURL(activeUrl);
       activeUrl = null;
     }
 
-    // Release canvas backing store memory
     canvas.width = 0;
     canvas.height = 0;
   }
