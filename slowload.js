@@ -11,81 +11,129 @@ function drawPass(sourceImg, canvas, ctx, step, cutoff) {
   }
 }
 
-function setImgFromCanvasBlob(img, canvas, previousBlobUrl) {
-  return new Promise((resolve) => {
-    canvas.toBlob((blob) => {
-      if (!blob) {
-        if (previousBlobUrl) URL.revokeObjectURL(previousBlobUrl);
-        resolve(null);
-        return;
-      }
+function createImageController(originalImg, sourceImg) {
+  const canvas = document.createElement("canvas");
+  canvas.width = sourceImg.naturalWidth;
+  canvas.height = sourceImg.naturalHeight;
 
-      const nextBlobUrl = URL.createObjectURL(blob);
-      img.onload = () => {
-        if (previousBlobUrl) URL.revokeObjectURL(previousBlobUrl);
-        resolve(nextBlobUrl);
+  const ctx = canvas.getContext("2d", { willReadFrequently: false });
+  ctx.imageSmoothingEnabled = false;
+
+  let activeUrl = null;
+  let destroyed = false;
+
+  function setImgSrc(nextUrl) {
+    return new Promise((resolve) => {
+      if (destroyed) return resolve(false);
+
+      const onLoad = () => {
+        cleanup();
+        resolve(true);
       };
-      img.onerror = () => {
-        if (previousBlobUrl) URL.revokeObjectURL(previousBlobUrl);
-        resolve(null);
+      const onError = () => {
+        cleanup();
+        resolve(false);
       };
-      img.src = nextBlobUrl;
+      const cleanup = () => {
+        originalImg.removeEventListener("load", onLoad);
+        originalImg.removeEventListener("error", onError);
+      };
+
+      originalImg.addEventListener("load", onLoad, { once: true });
+      originalImg.addEventListener("error", onError, { once: true });
+      originalImg.src = nextUrl;
     });
-  });
-}
-
-async function finishSwap(originalImg, sourceImg, previousBlobUrl) {
-  originalImg.src = sourceImg.src;
-
-  if (typeof originalImg.decode === "function") {
-    try {
-      await originalImg.decode();
-    } catch (_) {
-    }
   }
 
-  if (previousBlobUrl) {
-    URL.revokeObjectURL(previousBlobUrl);
-  }
-}
+  async function renderFrame(step, cutoff) {
+    if (destroyed) return;
 
-async function animateCanvas(sourceImg, originalImg, canvas, ctx, step, cutoff, activeBlobUrl = null) {
-  drawPass(sourceImg, canvas, ctx, step, cutoff);
-  const nextBlobUrl = await setImgFromCanvasBlob(originalImg, canvas, activeBlobUrl);
+    drawPass(sourceImg, canvas, ctx, step, cutoff);
 
-  if (cutoff >= 1) {
-    if (step / 2 < 1) {
-      setTimeout(() => {
-        finishSwap(originalImg, sourceImg, nextBlobUrl);
-      }, 50);
+    const blob = await new Promise((resolve) => {
+      canvas.toBlob(resolve, "image/png");
+    });
+
+    if (!blob || destroyed) return;
+
+    const nextUrl = URL.createObjectURL(blob);
+    const loaded = await setImgSrc(nextUrl);
+
+    // Revoke the previous URL only after the new frame has loaded,
+    // or revoke nextUrl immediately if loading failed.
+    if (loaded) {
+      if (activeUrl) URL.revokeObjectURL(activeUrl);
+      activeUrl = nextUrl;
     } else {
+      URL.revokeObjectURL(nextUrl);
+    }
+  }
+
+  async function finish() {
+    if (destroyed) return;
+    destroyed = true;
+
+    await setImgSrc(sourceImg.src);
+
+    if (activeUrl) {
+      URL.revokeObjectURL(activeUrl);
+      activeUrl = null;
+    }
+
+    // Release canvas backing store memory
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+
+  function destroy() {
+    if (destroyed) return;
+    destroyed = true;
+
+    if (activeUrl) {
+      URL.revokeObjectURL(activeUrl);
+      activeUrl = null;
+    }
+
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+
+  return { renderFrame, finish, destroy };
+}
+
+function runAnimation(controller, step, cutoff) {
+  controller.renderFrame(step, cutoff).then(() => {
+    if (cutoff >= 1) {
+      if (step / 2 < 1) {
+        setTimeout(() => {
+          controller.finish();
+        }, 50);
+      } else {
+        setTimeout(() => {
+          runAnimation(controller, step / 2, 0);
+        }, 50);
+      }
+    } else {
+      const nextCutoff = Math.min(1, +(cutoff + 0.01 * Math.max(step, 2)).toFixed(2));
       setTimeout(() => {
-        animateCanvas(sourceImg, originalImg, canvas, ctx, step / 2, 0, nextBlobUrl);
+        runAnimation(controller, step, nextCutoff);
       }, 50);
     }
-  } else {
-    const nextCutoff = Math.min(1, +(cutoff + 0.01 * Math.max(step, 2)).toFixed(2));
-    setTimeout(() => {
-      animateCanvas(sourceImg, originalImg, canvas, ctx, step, nextCutoff, nextBlobUrl);
-    }, 50);
-  }
+  });
 }
 
 document.querySelectorAll("img[slow]").forEach((img) => {
   const src = img.getAttribute("src");
   if (!src) return;
 
-  const canvas = document.createElement("canvas");
-  const ctx = canvas.getContext("2d");
-  ctx.imageSmoothingEnabled = false;
-
   const sourceImg = new Image();
   sourceImg.crossOrigin = "Anonymous";
+
   sourceImg.onload = () => {
-    canvas.width = sourceImg.naturalWidth;
-    canvas.height = sourceImg.naturalHeight;
-    ctx.imageSmoothingEnabled = false;
-    animateCanvas(sourceImg, img, canvas, ctx, 8, 0);
+    const controller = createImageController(img, sourceImg);
+    window.addEventListener("pagehide", controller.destroy, { once: true });
+    runAnimation(controller, 8, 0);
   };
+
   sourceImg.src = src;
 });
